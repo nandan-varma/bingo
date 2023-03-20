@@ -1,9 +1,8 @@
 import { useRouter } from 'next/router'
 import BingoBoard from '../components/Bingo'
-
-export async function getServerSideProps() {
-  const router = useRouter()
-  const { gameid } = router.query;
+import seedrandom from 'seedrandom';
+export async function getServerSideProps(context) {
+  const  { gameid } = context.params;
   function getBoard(seed) {
     // Shuffle function for a 5x5 array with a seed value
     function shuffleArray(seed, arr) {
@@ -38,7 +37,7 @@ export async function getServerSideProps() {
     ];
 
     const m_board = shuffleArray(seed, myArray);
-    console.log(data);
+    console.log(m_board);
     return m_board;
   }
   let data = getBoard(gameid);
@@ -46,6 +45,8 @@ export async function getServerSideProps() {
 }
 
 export default function Game({data}) {
+  const router = useRouter()
+  const { gameid } = router.query;
   console.log(data)
   return (
     <>

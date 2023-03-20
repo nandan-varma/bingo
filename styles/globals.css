@@ -1,5 +1,7 @@
 .game-block{
-  padding: 16px;
+  font-weight: bolder;
+  height:48px;
+  width:48px;
   border: 1px solid black;
   border-radius: 8px;
 }
