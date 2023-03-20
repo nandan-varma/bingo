@@ -1,0 +1,11 @@
+.game-block{
+  padding: 16px;
+  border: 1px solid black;
+  border-radius: 8px;
+}
+
+.game-table{  
+  padding: 2%;
+  border: 1px solid black;
+  border-radius: 24px;
+}
