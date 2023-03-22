@@ -1,13 +1,33 @@
-const { createClient } = require('@supabase/supabase-js')
+import { createClient } from '@supabase/supabase-js';
 
-export default function CreateConnection(gameid){
-    const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+export function CreateConnection(gameid,toggled) {
+  const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_KEY);
+  const channel = supabase.channel(gameid.toString());
+  channel.on('broadcast', { event: 'supa' }, (payload) => { console.log(payload['payload']['num'])});
+  channel.on('broadcast', { event: 'msg' }, (payload) => { console.log("message to server", payload) });
 
+  return channel;
 }
 
-function SendMsg(gameid, supabaseClient , msg){
-    supabaseClient
-    .channel(gameid.toString())
-    .on('broadcast', { event: 'supa' }, (payload) => console.log(payload))
-    .subscribe()
+export function SendMessage(channel, message) {
+  channel.subscribe((status) => {
+    if (status === 'SUBSCRIBED') {
+      channel.send({
+        type: 'broadcast',
+        event: 'msg',
+        payload: { msg: message },
+      })
+    }
+  })
+}
+export function ToggleNumber(channel, number) {
+  channel.subscribe((status) => {
+    if (status === 'SUBSCRIBED') {
+      channel.send({
+        type: 'broadcast',
+        event: 'supa',
+        payload: { num: number },
+      })
+    }
+  })
 }

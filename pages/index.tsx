@@ -1,5 +1,6 @@
 import Head from 'next/head'
 import Link from 'next/link'
+import { isJsxOpeningFragment } from 'typescript'
 
 
 export default function Home() {
@@ -16,8 +17,8 @@ export default function Home() {
         <link rel="icon" href="/favicon.ico" />
       </Head>
       <main className='main'>
-        <Link href={"/"+NewGame()}>New Game</Link>
-        
+        <Link href={"/"+NewGame()}>Host Game</Link>
+        <Link href={"/"}></Link>
       </main>
     </>
   )
