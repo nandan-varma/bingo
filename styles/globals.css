@@ -6,6 +6,11 @@
   border-radius: 8px;
 }
 
+.checked{
+  background-color: black;
+  color: white;
+}
+
 .game-table{  
   padding: 2%;
   border: 1px solid black;

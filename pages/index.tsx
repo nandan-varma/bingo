@@ -1,10 +1,11 @@
 import Head from 'next/head'
-import Image from 'next/image'
+import Link from 'next/link'
 
 
 export default function Home() {
   function NewGame(){
-    window.location.href = "/1234";
+    
+  return Math.floor(Math.random() * 1000000).toString()
   }
   return (
     <>
@@ -15,7 +16,8 @@ export default function Home() {
         <link rel="icon" href="/favicon.ico" />
       </Head>
       <main className='main'>
-        <button onClick={NewGame}>New Game</button>
+        <Link href={"/"+NewGame()}>New Game</Link>
+        
       </main>
     </>
   )

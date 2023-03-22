@@ -2,8 +2,8 @@ import React, { useState, useEffect } from "react";
 
 // A React component that takes an id and generates a table with random numbers based on id
 const BingoBoard = ({array}) => {
-  function select(cellno) {
-    console.log(cellno.toString());
+  const toggleChecked = event => {
+    event.currentTarget.classList.add('checked');
   }
   // Render the table using Material UI components
   return (
@@ -14,7 +14,7 @@ const BingoBoard = ({array}) => {
           <tr key={rowIndex}>
             {row.map((cell, cellIndex) => (
               <td className="game-border" key={cellIndex}>
-                <button onClick={() => alert(cell)} className="game-block">{cell}</button>
+                <button onClick={toggleChecked} className="game-block">{cell}</button>
                 </td>
             ))}
           </tr>
