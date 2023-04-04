@@ -19,9 +19,9 @@ export default function Home() {
         <link rel="icon" href="/favicon.ico" />
       </Head>
       <main className='main'>
-        <Link href={"/"+GameId}>Host Game</Link>
+        <Link href={`/${GameId}`}>Host Game</Link>
         <br></br>
-        <input value={GameId} onChange={handleChange}></input>
+        <input defaultValue={GameId} onChange={handleChange}></input>
         <Link href={`/${GameId}`}>Join Game</Link>
       </main>
     </>

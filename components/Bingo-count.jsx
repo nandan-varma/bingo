@@ -14,8 +14,8 @@ export function BingoCount({ number }) {
   const letters = ["B", "I", "N", "G", "O"];
   const strikeCount = Math.min(letters.length, number);
 
-  if(number >= 5){
-    return <p>You Won</p>
+  if(number == 5){
+    return <span>Game Completed</span>
   }
   return (
     <div>
@@ -23,9 +23,9 @@ export function BingoCount({ number }) {
         <span
           key={index}
           style={{ textDecoration: strikes.includes(index) ? "line-through" : "none" }}
-          onClick={() => handleStrike(index)}
+          className={strikeCount > index ? "letter done" : "letter not-done"}
         >
-          {strikeCount > index ? <del>{letter}</del> : letter }
+          { letter }
         </span>
       ))}
     </div>

@@ -8,6 +8,7 @@ const BingoBoard = ({ array, toggled, select }) => {
   function toggleChecked(rowIndex, columnIndex) {
     toggled.push([rowIndex, columnIndex]);
     setCount(countLines(toggled));
+    select(rowIndex*10+columnIndex);
     // console.log(countLines(toggled));
   }
 
