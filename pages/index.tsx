@@ -2,7 +2,7 @@ import Head from 'next/head'
 import Link from 'next/link'
 import { useState } from 'react'
 
-function NewGame(){
+export function NewGame(){
   return Math.floor(Math.random() * 1000000).toString()
 }
 export default function Home() {
@@ -17,7 +17,7 @@ export default function Home() {
         <meta name="description" content="Bingo Game" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" href="/favicon.ico" />
-      </Head>
+        <link rel="stylesheet" href="https://unpkg.com/@picocss/pico@1.*/css/pico.min.css"></link>      </Head>
       <main className='main'>
         <Link href={`/${GameId}`}>Host Game</Link>
         <br></br>
