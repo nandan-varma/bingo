@@ -1,21 +1,16 @@
-import { useState,React } from "react";
+import { useState } from "react";
 
-export function BingoCount({ number }) {
+export function BingoCount({ number , EnemyNumber }) {
   const [strikes, setStrikes] = useState([]);
 
-  function handleStrike(index) {
-    if (strikes.includes(index)) {
-      setStrikes(strikes.filter(i => i !== index));
-    } else {
-      setStrikes([...strikes, index]);
-    }
-  }
 
   const letters = ["B", "I", "N", "G", "O"];
   const strikeCount = Math.min(letters.length, number);
-
+  if(EnemyNumber == 5){
+    return <span>Enemy Won</span>
+  }
   if(number == 5){
-    return <span>Game Completed</span>
+    return <span>You Won</span>
   }
   return (
     <div>

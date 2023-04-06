@@ -2,13 +2,11 @@ import Head from 'next/head'
 import Link from 'next/link'
 import { useState } from 'react'
 
-export function NewGame(){
-  return Math.floor(Math.random() * 1000000).toString()
-}
 export default function Home() {
-  let [GameId,setGameId] = useState(NewGame());
+  let [GameId,setGameId] = useState(Math.floor(Math.random() * 10000).toString());
+  let [EnemyGameId,setEnemyGameId] = useState(Math.floor(Math.random() * 10000).toString());
   const handleChange = (event : any) => {
-    setGameId(event.target.value);
+    setEnemyGameId(event.target.value);
   };
   return (
     <>
@@ -17,12 +15,12 @@ export default function Home() {
         <meta name="description" content="Bingo Game" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" href="/favicon.ico" />
-        <link rel="stylesheet" href="https://unpkg.com/@picocss/pico@1.*/css/pico.min.css"></link>      </Head>
+        </Head>
       <main className='main'>
         <Link href={`/${GameId}`}>Host Game</Link>
         <br></br>
-        <input defaultValue={GameId} onChange={handleChange}></input>
-        <Link href={`/${GameId}`}>Join Game</Link>
+        <input onChange={handleChange}></input>
+        <Link href={{pathname: GameId, query: {enemy: EnemyGameId}}}>Join Game</Link>
       </main>
     </>
   )

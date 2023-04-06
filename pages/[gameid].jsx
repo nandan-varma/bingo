@@ -9,15 +9,24 @@ import { CreateConnection, SendMessage, ToggleNumber } from '../components/Commu
 import { useState } from 'react';
 
 export async function getServerSideProps(context) {
-  const { gameid } = context.params;
+  let { gameid } = context.params;
+  // if(context.query.enemy){
   let data = getBoard(gameid);
-  return { props: { data } }
+  let EnemyGameId = context.query.enemy;
+  let EnemyData = getBoard(EnemyGameId);
+  return { props: { data , EnemyData } }
+  // }
+  // else{
+  //   // TODO: share link
+  // }
+  return { props: { data }}
 }
 
-export default function Game({ data }) {
+export default function Game({ data , EnemyData }) {
   const router = useRouter()
   const { gameid } = router.query;
   let toggled=[];
+  let EnemyToggled = [];
 
   // let conn = CreateConnection(gameid,toggled);
   // SendMessage(conn,"Hello");
@@ -25,10 +34,9 @@ export default function Game({ data }) {
   return (
     <>
     <title>{gameid}</title>
-      {/* <Head><title>Bingo GameID:{gameid}</title></Head> */}
-      <p>game id : {gameid}</p>
+    
       {/* <p>player id : {playerid} </p> */}
-      <BingoBoard array={data} toggled={toggled} select={console.log}></BingoBoard>
+      <BingoBoard array={data} toggled={toggled} EnemyArray={EnemyData} EnemyToggled={EnemyToggled}></BingoBoard>
     </>
   )
 }

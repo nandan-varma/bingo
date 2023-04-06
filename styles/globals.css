@@ -1,7 +1,15 @@
 
-
+html{
+  color: #C7D3DD;
+  height: 100%;
+  background-color: black;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
 
 .game-block{
+  background-color: rgb(61, 61, 61);
+  color: #C7D3DD;
   font-weight: bolder;
   height:48px;
   width:48px;
@@ -10,14 +18,19 @@
 }
 
 .checked{
-  background-color: black;
+  background-color: rgb(163, 0, 0);
   color: white;
 }
 
 .game-table{  
   padding: 2%;
-  border: 1px solid black;
-  border-radius: 24px;
+  
+  display: flex;
+  align-items: center;
+  margin: auto;
+  width: 40%;
+  /* border: 1px solid black;
+  border-radius: 24px; */
 }
 
 .letter{
