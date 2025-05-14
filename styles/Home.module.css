@@ -1,0 +1,139 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 600px;
+  width: 100%;
+  padding: 2rem;
+  background-color: #1e1e1e;
+  border-radius: 10px;
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+}
+
+.title {
+  font-size: 3rem;
+  margin-bottom: 2rem;
+  color: #4CAF50;
+  text-align: center;
+  text-shadow: 2px 2px 5px rgba(0, 0, 0, 0.3);
+}
+
+.inputGroup {
+  width: 100%;
+  margin-bottom: 1.5rem;
+}
+
+.inputGroup label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-size: 1.1rem;
+  font-weight: bold;
+}
+
+.input {
+  width: 100%;
+  padding: 0.8rem;
+  font-size: 1rem;
+  background-color: #2d2d2d;
+  color: white;
+  border: 2px solid #3d3d3d;
+  border-radius: 5px;
+  transition: border-color 0.3s;
+}
+
+.input:focus {
+  border-color: #4CAF50;
+  outline: none;
+}
+
+.buttonsContainer {
+  width: 100%;
+  margin: 1rem 0;
+}
+
+.button {
+  width: 100%;
+  padding: 1rem;
+  font-size: 1.2rem;
+  font-weight: bold;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.hostButton {
+  background-color: #4CAF50;
+  color: white;
+}
+
+.hostButton:hover:not(:disabled) {
+  background-color: #3d8b40;
+  transform: translateY(-2px);
+}
+
+.joinButton {
+  background-color: #2196F3;
+  color: white;
+}
+
+.joinButton:hover:not(:disabled) {
+  background-color: #0b7dda;
+  transform: translateY(-2px);
+}
+
+.divider {
+  width: 100%;
+  text-align: center;
+  margin: 1.5rem 0;
+  font-size: 1rem;
+  color: #888;
+  position: relative;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 40%;
+  height: 1px;
+  background-color: #444;
+}
+
+.divider::before {
+  left: 0;
+}
+
+.divider::after {
+  right: 0;
+}
+
+.joinContainer {
+  width: 100%;
+}
+
+.error {
+  background-color: rgba(244, 67, 54, 0.2);
+  color: #F44336;
+  padding: 0.8rem;
+  border-radius: 5px;
+  margin-bottom: 1.5rem;
+  width: 100%;
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  .container {
+    padding: 1.5rem;
+  }
+
+  .title {
+    font-size: 2.2rem;
+  }
+}

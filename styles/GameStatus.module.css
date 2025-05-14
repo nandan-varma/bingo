@@ -1,0 +1,137 @@
+.statusContainer {
+  width: 100%;
+  max-width: 600px;
+  margin: 0 auto 2rem;
+  padding: 1rem;
+  background-color: #1e1e1e;
+  border-radius: 10px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.scoreBoard {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.playerScore {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+}
+
+.playerName {
+  font-size: 1.2rem;
+  font-weight: bold;
+  margin-bottom: 0.5rem;
+  transition: all 0.3s ease;
+}
+
+.currentTurn {
+  color: #4CAF50;
+  transform: scale(1.1);
+  text-shadow: 0 0 10px rgba(76, 175, 80, 0.5);
+}
+
+.score {
+  font-size: 2rem;
+  font-weight: bold;
+}
+
+.versusText {
+  margin: 0 1rem;
+  font-size: 1.2rem;
+  font-weight: bold;
+  color: #888;
+}
+
+.gameStatus {
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: bold;
+  padding: 1rem;
+  border-radius: 5px;
+  margin: 1rem 0;
+}
+
+.waiting {
+  color: #FFA500;
+}
+
+.yourTurn {
+  color: #4CAF50;
+  animation: pulse 2s infinite;
+}
+
+.opponentTurn {
+  color: #FF5722;
+}
+
+.gameOver {
+  font-size: 2rem;
+  padding: 1rem;
+}
+
+.winner {
+  color: #4CAF50;
+  animation: celebrate 1s infinite alternate;
+}
+
+.draw {
+  color: #FFC107;
+}
+
+.loser {
+  color: #F44336;
+}
+
+.lastMarked {
+  text-align: center;
+  font-size: 1.2rem;
+  margin-top: 1rem;
+}
+
+.lastNumber {
+  font-weight: bold;
+  color: #42a5f5;
+  font-size: 1.5rem;
+}
+
+.gameInfo {
+  margin-top: 1rem;
+  text-align: center;
+  font-size: 1.1rem;
+  background-color: rgba(255, 255, 255, 0.1);
+  padding: 0.8rem;
+  border-radius: 5px;
+}
+
+.gameInfo strong {
+  color: #4CAF50;
+  font-size: 1.2rem;
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes celebrate {
+  0% {
+    transform: scale(1);
+    text-shadow: 0 0 5px rgba(76, 175, 80, 0.5);
+  }
+  100% {
+    transform: scale(1.1);
+    text-shadow: 0 0 20px rgba(76, 175, 80, 0.8);
+  }
+}
