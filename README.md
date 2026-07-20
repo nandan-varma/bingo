@@ -1,38 +1,27 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Bingo
 
-## Getting Started
+A real-time, two-player Bingo game — create a game as host, share the game link, and play a turn-based round of Bingo against whoever joins.
 
-First, run the development server:
+## How it works
+
+- The host creates a game (`pages/index.tsx`), which generates a new game ID and writes an initial game record to Firebase Realtime Database, then navigates to `/host/[id]`
+- The guest opens the shared link and joins via `/join/[id]`, which adds their board to the same game record
+- Both players' boards are generated deterministically from the game ID with a seeded shuffle (`seedrandom`) — `${gameId}-host` and `${gameId}-guest` each shuffle numbers 1-25 into a 5x5 board
+- Turns, marked numbers, and game-over state all live in one shared Firebase Realtime Database record; both clients subscribe to the same `games/{gameId}` path via `onValue` and re-render as it changes
+- Score is calculated client-side from completed lines (`calculateBingoLines`) against the shared marked-numbers list
+
+## Getting started
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Requires a Firebase project with Realtime Database enabled — set the config in `lib/firebase.ts`.
 
-You can start editing the page by modifying `pages/index.tsx`. The page auto-updates as you edit the file.
+## Built with
 
-[API routes](https://nextjs.org/docs/api-routes/introduction) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/hello.ts`.
-
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/api-routes/introduction) instead of React pages.
-
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+- [Next.js](https://nextjs.org) (Pages Router)
+- [Firebase Realtime Database](https://firebase.google.com/docs/database) — game state sync between host and guest
+- `seedrandom` — deterministic per-player board generation from the game ID
+- TypeScript
