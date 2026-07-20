@@ -1,8 +1,18 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/router';
-import { database, ref, onValue, set, push } from '../lib/firebase';
-import { BingoGame, generateBingoBoard } from '../utils/bingoBoard';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { generateBingoBoard, BingoGame } from '../utils/bingoBoard';
 import { calculateBingoLines } from '../utils/gameLogic';
+import {
+  createPeerConnection,
+  sendOffer,
+  sendAnswer,
+  sendIceCandidate,
+  onOffer,
+  onAnswer,
+  onIceCandidates,
+  cleanupSignaling,
+} from '../lib/webrtc';
+
+export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected' | 'failed';
 
 interface UseBingoGameProps {
   gameId: string;
@@ -11,146 +21,223 @@ interface UseBingoGameProps {
 }
 
 interface UseBingoGameResult {
-  game: BingoGame | null;
-  isLoading: boolean;
+  game: BingoGame;
+  status: ConnectionStatus;
   error: string | null;
   markNumber: (number: number) => void;
-  joinGame: () => void;
   isMyTurn: boolean;
-  myBoard: number[] | undefined;
+  myBoard: number[];
   markedNumbers: number[];
-  opponentBoard: number[] | undefined;
+  opponentBoard: number[];
   myScore: number;
   opponentScore: number;
 }
 
-export const useBingoGame = ({ gameId, isHost, playerName }: UseBingoGameProps): UseBingoGameResult => {
-  const [game, setGame] = useState<BingoGame | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+type PeerMessage = { type: 'hello'; name: string } | { type: 'mark'; number: number };
+
+const initialState: BingoGame = {
+  host: { name: '' },
+  markedNumbers: [],
+  currentTurn: 'host',
+  gameStarted: false,
+  gameOver: false,
+};
+
+export const useBingoGame = ({
+  gameId,
+  isHost,
+  playerName,
+}: UseBingoGameProps): UseBingoGameResult => {
+  const [status, setStatus] = useState<ConnectionStatus>('connecting');
+  const [game, setGame] = useState<BingoGame>(initialState);
   const [error, setError] = useState<string | null>(null);
-  const router = useRouter();
 
-  // Calculate my role and opponent role
-  const myRole = isHost ? 'host' : 'guest';
-  const opponentRole = isHost ? 'guest' : 'host';
+  const channelRef = useRef<RTCDataChannel | null>(null);
+  const helloSent = useRef(false);
 
-  // Get my board and shared marked numbers
-  const myBoard = game?.[myRole]?.board;
-  const markedNumbers = game?.markedNumbers || [];
+  const myRole: 'host' | 'guest' = isHost ? 'host' : 'guest';
+  const opponentRole: 'host' | 'guest' = isHost ? 'guest' : 'host';
 
-  // Get opponent's board (using same marked numbers)
-  const opponentBoard = game?.[opponentRole]?.board;
+  const myBoard = useMemo(() => generateBingoBoard(`${gameId}-${myRole}`), [gameId, myRole]);
+  const opponentBoard = useMemo(
+    () => generateBingoBoard(`${gameId}-${opponentRole}`),
+    [gameId, opponentRole],
+  );
 
-  // Check if it's my turn
-  const isMyTurn = game?.currentTurn === myRole && game?.gameStarted && !game?.gameOver;
+  const markedNumbers = game.markedNumbers;
+  const isMyTurn = game.currentTurn === myRole && game.gameStarted && !game.gameOver;
+  const myScore = calculateBingoLines(myBoard, markedNumbers);
+  const opponentScore = calculateBingoLines(opponentBoard, markedNumbers);
 
-  // Calculate scores
-  const myScore = myBoard && markedNumbers ? calculateBingoLines(myBoard, markedNumbers) : 0;
-  const opponentScore = opponentBoard && markedNumbers ? calculateBingoLines(opponentBoard, markedNumbers) : 0;
+  const sendMessage = useCallback((msg: PeerMessage) => {
+    const channel = channelRef.current;
+    if (channel && channel.readyState === 'open') {
+      channel.send(JSON.stringify(msg));
+    }
+  }, []);
 
-  // Subscribe to game updates
+  // Applied identically on the sender (immediately) and the peer (on
+  // receipt), so both sides derive the same state from the same sequence
+  // of marks without either one being a server of record.
+  const applyMark = useCallback(
+    (number: number) => {
+      setGame((prev) => {
+        if (prev.markedNumbers.includes(number) || prev.gameOver) return prev;
+        const nextMarked = [...prev.markedNumbers, number];
+        const hostScore = calculateBingoLines(isHost ? myBoard : opponentBoard, nextMarked);
+        const guestScore = calculateBingoLines(isHost ? opponentBoard : myBoard, nextMarked);
+
+        let gameOver: boolean = prev.gameOver;
+        let winner: BingoGame['winner'] = prev.winner;
+        if (hostScore >= 5 || guestScore >= 5) {
+          gameOver = true;
+          winner = hostScore === guestScore ? 'draw' : hostScore > guestScore ? 'host' : 'guest';
+        }
+
+        return {
+          ...prev,
+          markedNumbers: nextMarked,
+          currentTurn: prev.currentTurn === 'host' ? 'guest' : 'host',
+          lastMarkedNumber: number,
+          gameOver,
+          winner,
+        };
+      });
+    },
+    [isHost, myBoard, opponentBoard],
+  );
+
+  const handlePeerMessage = useCallback(
+    (raw: string) => {
+      const msg: PeerMessage = JSON.parse(raw);
+      if (msg.type === 'hello') {
+        setGame((prev) => ({
+          ...prev,
+          [opponentRole]: { name: msg.name },
+          gameStarted: true,
+        }));
+      } else if (msg.type === 'mark') {
+        applyMark(msg.number);
+      }
+    },
+    [applyMark, opponentRole],
+  );
+
+  const markNumber = useCallback(
+    (number: number) => {
+      if (!isMyTurn) return;
+      if (!myBoard.includes(number)) return;
+      if (markedNumbers.includes(number)) return;
+      applyMark(number);
+      sendMessage({ type: 'mark', number });
+    },
+    [isMyTurn, myBoard, markedNumbers, applyMark, sendMessage],
+  );
+
   useEffect(() => {
     if (!gameId) return;
 
-    setIsLoading(true);
-    const gameRef = ref(database, `games/${gameId}`);
-    
-    const unsubscribe = onValue(gameRef, (snapshot) => {
-      const data = snapshot.val();
-      setIsLoading(false);
-      
-      if (!data) {
-        setError('Game not found');
-        return;
+    let cancelled = false;
+    let unsubOffer: (() => void) | undefined;
+    let unsubAnswer: (() => void) | undefined;
+    let unsubCandidates: (() => void) | undefined;
+    let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
+    const appliedCandidates = new Set<string>();
+
+    const pc = createPeerConnection();
+
+    pc.onicecandidate = (event) => {
+      if (event.candidate) {
+        sendIceCandidate(gameId, myRole, event.candidate.toJSON());
       }
-      
-      setGame(data);
-      
-      // Check for winner
-      if (data.gameStarted && !data.gameOver && data.guest) {
-        const hostScore = calculateBingoLines(data.host.board, data.markedNumbers || []);
-        const guestScore = data.guest ? calculateBingoLines(data.guest.board, data.markedNumbers || []) : 0;
-        
-        if (hostScore >= 5 || guestScore >= 5) {
-          let winner: 'host' | 'guest' | 'draw' = 'draw';
-          
-          if (hostScore > guestScore) {
-            winner = 'host';
-          } else if (guestScore > hostScore) {
-            winner = 'guest';
-          }
-          
-          // Update game with winner
-          set(ref(database, `games/${gameId}`), {
-            ...data,
-            gameOver: true,
-            winner
-          });
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (cancelled) return;
+      if (pc.connectionState === 'connected') setStatus('connected');
+      else if (pc.connectionState === 'failed') setStatus('failed');
+      else if (pc.connectionState === 'disconnected') setStatus('disconnected');
+    };
+
+    const setupChannel = (channel: RTCDataChannel) => {
+      channelRef.current = channel;
+      channel.onopen = () => {
+        if (!helloSent.current) {
+          helloSent.current = true;
+          channel.send(JSON.stringify({ type: 'hello', name: playerName }));
+          setGame((prev) => ({ ...prev, [myRole]: { name: playerName } }));
         }
-      }
-    }, (error) => {
-      setError(error.message);
-      setIsLoading(false);
-    });
-    
-    return () => unsubscribe();
-  }, [gameId]);
-
-  // Mark a number on the board
-  const markNumber = (number: number) => {
-    if (!game || !isMyTurn || !myBoard || game.gameOver) return;
-    
-    // Check if the number is on my board
-    if (!myBoard.includes(number)) return;
-    
-    // Check if the number is already marked
-    if (markedNumbers.includes(number)) return;
-    
-    // Update marked numbers
-    const updatedMarkedNumbers = [...markedNumbers, number];
-    
-    // Update game state
-    const updatedGame = {
-      ...game,
-      markedNumbers: updatedMarkedNumbers,
-      currentTurn: opponentRole,
-      lastMarkedNumber: number
+        // Best-effort: signaling data has done its job once the data
+        // channel is open. Deleting it isn't required for correctness,
+        // just housekeeping on the Firebase project.
+        cleanupTimer = setTimeout(() => {
+          cleanupSignaling(gameId).catch(() => {});
+        }, 3000);
+      };
+      channel.onmessage = (event) => handlePeerMessage(event.data);
     };
-    
-    // Update in Firebase
-    set(ref(database, `games/${gameId}`), updatedGame);
-  };
 
-  // Join a game as guest
-  const joinGameHandler = useCallback(() => {
-    if (!game || isHost || game.guest) return;
-    
-    const guestBoard = generateBingoBoard(`${gameId}-guest`);
-    
-    const updatedGame = {
-      ...game,
-      guest: {
-        board: guestBoard,
-        name: playerName
-      },
-      gameStarted: true
+    if (isHost) {
+      const channel = pc.createDataChannel('bingo');
+      setupChannel(channel);
+
+      pc.createOffer()
+        .then((offer) => pc.setLocalDescription(offer).then(() => offer))
+        .then((offer) => sendOffer(gameId, { type: offer.type, sdp: offer.sdp }))
+        .catch(() => setError('Failed to create the game connection. Please try again.'));
+
+      unsubAnswer = onAnswer(gameId, (answer) => {
+        if (pc.currentRemoteDescription) return;
+        pc.setRemoteDescription(new RTCSessionDescription(answer)).catch(() =>
+          setError('Failed to connect to the other player.'),
+        );
+      });
+
+      unsubCandidates = onIceCandidates(gameId, 'guest', (key, candidate) => {
+        if (appliedCandidates.has(key)) return;
+        appliedCandidates.add(key);
+        pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+      });
+    } else {
+      pc.ondatachannel = (event) => setupChannel(event.channel);
+
+      unsubOffer = onOffer(gameId, (offer) => {
+        if (pc.currentRemoteDescription) return;
+        pc.setRemoteDescription(new RTCSessionDescription(offer))
+          .then(() => pc.createAnswer())
+          .then((answer) => pc.setLocalDescription(answer).then(() => answer))
+          .then((answer) => sendAnswer(gameId, { type: answer.type, sdp: answer.sdp }))
+          .catch(() => setError('Failed to join the game. The link may be invalid.'));
+      });
+
+      unsubCandidates = onIceCandidates(gameId, 'host', (key, candidate) => {
+        if (appliedCandidates.has(key)) return;
+        appliedCandidates.add(key);
+        pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      unsubOffer?.();
+      unsubAnswer?.();
+      unsubCandidates?.();
+      if (cleanupTimer) clearTimeout(cleanupTimer);
+      pc.close();
     };
-    
-    // Update in Firebase
-    set(ref(database, `games/${gameId}`), updatedGame);
-  }, [game, gameId, isHost, playerName]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameId, isHost, myRole, playerName]);
 
   return {
     game,
-    isLoading,
+    status,
     error,
     markNumber,
-    joinGame: joinGameHandler,
     isMyTurn,
     myBoard,
     markedNumbers,
     opponentBoard,
     myScore,
-    opponentScore
+    opponentScore,
   };
 };

@@ -1,14 +1,16 @@
 # Bingo
 
-A real-time, two-player Bingo game — create a game as host, share the game link, and play a turn-based round of Bingo against whoever joins.
+Play Bingo with a friend over a direct peer-to-peer connection - no backend server holds the game state. Create a game, share the link, and play a turn-based round of Bingo entirely over WebRTC.
 
 ## How it works
 
-- The host creates a game (`pages/index.tsx`), which generates a new game ID and writes an initial game record to Firebase Realtime Database, then navigates to `/host/[id]`
-- The guest opens the shared link and joins via `/join/[id]`, which adds their board to the same game record
-- Both players' boards are generated deterministically from the game ID with a seeded shuffle (`seedrandom`) — `${gameId}-host` and `${gameId}-guest` each shuffle numbers 1-25 into a 5x5 board
-- Turns, marked numbers, and game-over state all live in one shared Firebase Realtime Database record; both clients subscribe to the same `games/{gameId}` path via `onValue` and re-render as it changes
-- Score is calculated client-side from completed lines (`calculateBingoLines`) against the shared marked-numbers list
+- The host generates a short game ID client-side (`pages/index.tsx`) and navigates to `/host/[id]`; the guest opens the shared `/join/[id]` link
+- The host creates an `RTCPeerConnection` and a data channel, and the guest connects to it - this is the actual "join," there's no separate join step beyond connecting
+- **Signaling only** (the SDP offer/answer and ICE candidates needed to establish the connection) goes through Firebase Realtime Database as a thin, disposable relay - `lib/webrtc.ts` writes it under `signals/{gameId}` and deletes it a few seconds after the data channel opens
+- **Game state never touches Firebase.** Once connected, marks and turn order flow directly between the two browsers over the `RTCDataChannel` (`hooks/useBingoGame.ts`)
+- Both players' boards are derived deterministically from the public game ID with a seeded shuffle (`seedrandom`) - `${gameId}-host` and `${gameId}-guest` - so neither board is ever transmitted; each peer computes both boards locally
+- Marking a number is applied locally immediately and broadcast over the data channel; the peer applies the identical operation on receipt, so both sides converge on the same state without either one being authoritative
+- Score is calculated independently on each peer from completed lines (`calculateBingoLines`) against the shared marked-numbers list
 
 ## Getting started
 
@@ -17,11 +19,12 @@ npm install
 npm run dev
 ```
 
-Requires a Firebase project with Realtime Database enabled — set the config in `lib/firebase.ts`.
+Requires a Firebase Realtime Database project for signaling only - set the config in `lib/firebase.ts`. No TURN server is configured, so peers behind symmetric NATs/restrictive firewalls may fail to connect directly (a known tradeoff of STUN-only WebRTC).
 
 ## Built with
 
 - [Next.js](https://nextjs.org) (Pages Router)
-- [Firebase Realtime Database](https://firebase.google.com/docs/database) — game state sync between host and guest
-- `seedrandom` — deterministic per-player board generation from the game ID
+- WebRTC (`RTCPeerConnection` + `RTCDataChannel`) - peer-to-peer game state, no backend
+- [Firebase Realtime Database](https://firebase.google.com/docs/database) - signaling relay only (offer/answer/ICE), deleted after connecting
+- `seedrandom` - deterministic per-player board generation from the game ID
 - TypeScript
