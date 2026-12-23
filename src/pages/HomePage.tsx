@@ -11,7 +11,10 @@ function generateGameId(): string {
 }
 
 export function HomePage() {
-  usePageMeta('Bingo Game', 'Play Bingo with friends');
+  usePageMeta(
+    'Bingo: play with friends over a peer-to-peer link',
+    'Play multiplayer Bingo with friends over a direct peer-to-peer link. No accounts or game server — everyone gets a board and marks numbers in turn.'
+  );
   const navigate = useNavigate();
   const [playerName, setPlayerName] = useState<string>('');
   const [joinGameId, setJoinGameId] = useState<string>('');
@@ -88,6 +91,16 @@ export function HomePage() {
             Join Game
           </button>
         </div>
+
+        <p className={styles.credit}>
+          <a
+            href="https://www.nandan.fyi/projects/bingo"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            by Nandan Varma
+          </a>
+        </p>
       </div>
     </main>
   );

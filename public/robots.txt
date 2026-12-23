@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /host/
+Disallow: /join/
+
+Sitemap: https://bingo.nandanvarma.com/sitemap.xml
