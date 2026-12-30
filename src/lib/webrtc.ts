@@ -1,4 +1,4 @@
-import { database, ref, onValue, set, push, remove } from './firebase';
+import { database, ensureSignedIn, ref, onValue, set, push, remove } from './firebase';
 
 // Firebase is used ONLY as a thin, disposable signaling relay here - it
 // carries the SDP offer/answer and ICE candidates needed to establish the
@@ -19,6 +19,14 @@ export function createPeerConnection(): RTCPeerConnection {
 
 function signalPath(gameId: string, path: string) {
   return `signals/${gameId}/${path}`;
+}
+
+// Signs in anonymously and records this browser's uid in the game's seat.
+// Database rules only let the seated host write the offer and host
+// candidates, and the seated guest the answer and guest candidates.
+export async function claimSeat(gameId: string, role: 'host' | 'guest') {
+  const uid = await ensureSignedIn();
+  await set(ref(database, signalPath(gameId, role === 'host' ? 'hostUid' : 'guestUid')), uid);
 }
 
 export function sendOffer(gameId: string, offer: RTCSessionDescriptionInit) {
