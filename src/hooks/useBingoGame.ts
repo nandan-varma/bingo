@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { generateBingoBoard, BingoGame } from '../utils/bingoBoard';
 import { calculateBingoLines } from '../utils/gameLogic';
 import {
+  claimSeat,
   createPeerConnection,
   sendOffer,
   sendAnswer,
@@ -143,79 +144,92 @@ export const useBingoGame = ({
     let unsubCandidates: (() => void) | undefined;
     let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
     const appliedCandidates = new Set<string>();
+    let pc: RTCPeerConnection | undefined;
 
-    const pc = createPeerConnection();
+    const connect = () => {
+      const peer = createPeerConnection();
+      pc = peer;
 
-    pc.onicecandidate = (event) => {
-      if (event.candidate) {
-        sendIceCandidate(gameId, myRole, event.candidate.toJSON());
+      peer.onicecandidate = (event) => {
+        if (event.candidate) {
+          sendIceCandidate(gameId, myRole, event.candidate.toJSON());
+        }
+      };
+
+      peer.onconnectionstatechange = () => {
+        if (cancelled) return;
+        if (peer.connectionState === 'connected') setStatus('connected');
+        else if (peer.connectionState === 'failed') setStatus('failed');
+        else if (peer.connectionState === 'disconnected') setStatus('disconnected');
+      };
+
+      const setupChannel = (channel: RTCDataChannel) => {
+        channelRef.current = channel;
+        channel.onopen = () => {
+          if (!helloSent.current) {
+            helloSent.current = true;
+            channel.send(JSON.stringify({ type: 'hello', name: playerName }));
+            setGame((prev) => ({ ...prev, [myRole]: { name: playerName } }));
+          }
+          // Best-effort: signaling data has done its job once the data
+          // channel is open. Deleting it isn't required for correctness,
+          // just housekeeping on the Firebase project.
+          cleanupTimer = setTimeout(() => {
+            cleanupSignaling(gameId).catch(() => {});
+          }, 3000);
+        };
+        channel.onmessage = (event) => handlePeerMessage(event.data);
+      };
+
+      if (isHost) {
+        const channel = peer.createDataChannel('bingo');
+        setupChannel(channel);
+
+        peer.createOffer()
+          .then((offer) => peer.setLocalDescription(offer).then(() => offer))
+          .then((offer) => sendOffer(gameId, { type: offer.type, sdp: offer.sdp }))
+          .catch(() => setError('Failed to create the game connection. Please try again.'));
+
+        unsubAnswer = onAnswer(gameId, (answer) => {
+          if (peer.currentRemoteDescription) return;
+          peer.setRemoteDescription(new RTCSessionDescription(answer)).catch(() =>
+            setError('Failed to connect to the other player.'),
+          );
+        });
+
+        unsubCandidates = onIceCandidates(gameId, 'guest', (key, candidate) => {
+          if (appliedCandidates.has(key)) return;
+          appliedCandidates.add(key);
+          peer.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+        });
+      } else {
+        peer.ondatachannel = (event) => setupChannel(event.channel);
+
+        unsubOffer = onOffer(gameId, (offer) => {
+          if (peer.currentRemoteDescription) return;
+          peer.setRemoteDescription(new RTCSessionDescription(offer))
+            .then(() => peer.createAnswer())
+            .then((answer) => peer.setLocalDescription(answer).then(() => answer))
+            .then((answer) => sendAnswer(gameId, { type: answer.type, sdp: answer.sdp }))
+            .catch(() => setError('Failed to join the game. The link may be invalid.'));
+        });
+
+        unsubCandidates = onIceCandidates(gameId, 'host', (key, candidate) => {
+          if (appliedCandidates.has(key)) return;
+          appliedCandidates.add(key);
+          peer.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+        });
       }
     };
 
-    pc.onconnectionstatechange = () => {
-      if (cancelled) return;
-      if (pc.connectionState === 'connected') setStatus('connected');
-      else if (pc.connectionState === 'failed') setStatus('failed');
-      else if (pc.connectionState === 'disconnected') setStatus('disconnected');
-    };
-
-    const setupChannel = (channel: RTCDataChannel) => {
-      channelRef.current = channel;
-      channel.onopen = () => {
-        if (!helloSent.current) {
-          helloSent.current = true;
-          channel.send(JSON.stringify({ type: 'hello', name: playerName }));
-          setGame((prev) => ({ ...prev, [myRole]: { name: playerName } }));
-        }
-        // Best-effort: signaling data has done its job once the data
-        // channel is open. Deleting it isn't required for correctness,
-        // just housekeeping on the Firebase project.
-        cleanupTimer = setTimeout(() => {
-          cleanupSignaling(gameId).catch(() => {});
-        }, 3000);
-      };
-      channel.onmessage = (event) => handlePeerMessage(event.data);
-    };
-
-    if (isHost) {
-      const channel = pc.createDataChannel('bingo');
-      setupChannel(channel);
-
-      pc.createOffer()
-        .then((offer) => pc.setLocalDescription(offer).then(() => offer))
-        .then((offer) => sendOffer(gameId, { type: offer.type, sdp: offer.sdp }))
-        .catch(() => setError('Failed to create the game connection. Please try again.'));
-
-      unsubAnswer = onAnswer(gameId, (answer) => {
-        if (pc.currentRemoteDescription) return;
-        pc.setRemoteDescription(new RTCSessionDescription(answer)).catch(() =>
-          setError('Failed to connect to the other player.'),
-        );
+    // Seat first: database rules only accept signaling writes from the seated uid.
+    claimSeat(gameId, myRole)
+      .then(() => {
+        if (!cancelled) connect();
+      })
+      .catch(() => {
+        if (!cancelled) setError('Could not join this game. It may already have two players.');
       });
-
-      unsubCandidates = onIceCandidates(gameId, 'guest', (key, candidate) => {
-        if (appliedCandidates.has(key)) return;
-        appliedCandidates.add(key);
-        pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
-      });
-    } else {
-      pc.ondatachannel = (event) => setupChannel(event.channel);
-
-      unsubOffer = onOffer(gameId, (offer) => {
-        if (pc.currentRemoteDescription) return;
-        pc.setRemoteDescription(new RTCSessionDescription(offer))
-          .then(() => pc.createAnswer())
-          .then((answer) => pc.setLocalDescription(answer).then(() => answer))
-          .then((answer) => sendAnswer(gameId, { type: answer.type, sdp: answer.sdp }))
-          .catch(() => setError('Failed to join the game. The link may be invalid.'));
-      });
-
-      unsubCandidates = onIceCandidates(gameId, 'host', (key, candidate) => {
-        if (appliedCandidates.has(key)) return;
-        appliedCandidates.add(key);
-        pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
-      });
-    }
 
     return () => {
       cancelled = true;
@@ -223,7 +237,7 @@ export const useBingoGame = ({
       unsubAnswer?.();
       unsubCandidates?.();
       if (cleanupTimer) clearTimeout(cleanupTimer);
-      pc.close();
+      pc?.close();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameId, isHost, myRole, playerName]);
