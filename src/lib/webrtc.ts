@@ -1,3 +1,4 @@
+import { onDisconnect } from 'firebase/database';
 import { database, ensureSignedIn, ref, onValue, set, push, remove } from './firebase';
 
 // Firebase is used ONLY as a thin, disposable signaling relay here - it
@@ -24,9 +25,29 @@ function signalPath(gameId: string, path: string) {
 // Signs in anonymously and records this browser's uid in the game's seat.
 // Database rules only let the seated host write the offer and host
 // candidates, and the seated guest the answer and guest candidates.
+export function isPermissionDenied(error: unknown): boolean {
+  return error instanceof Error && /permission[_ ]denied/i.test(error.message);
+}
+
+export function seatRef(gameId: string, role: 'host' | 'guest') {
+  return ref(database, signalPath(gameId, role === 'host' ? 'hostUid' : 'guestUid'));
+}
+
 export async function claimSeat(gameId: string, role: 'host' | 'guest') {
   const uid = await ensureSignedIn();
-  await set(ref(database, signalPath(gameId, role === 'host' ? 'hostUid' : 'guestUid')), uid);
+  await set(seatRef(gameId, role), uid);
+}
+
+export function armSeatDisconnect(gameId: string, role: 'host' | 'guest') {
+  return onDisconnect(seatRef(gameId, role)).remove();
+}
+
+export function cancelSeatDisconnect(gameId: string, role: 'host' | 'guest') {
+  return onDisconnect(seatRef(gameId, role)).cancel();
+}
+
+export function releaseSeat(gameId: string, role: 'host' | 'guest') {
+  return remove(seatRef(gameId, role));
 }
 
 export function sendOffer(gameId: string, offer: RTCSessionDescriptionInit) {

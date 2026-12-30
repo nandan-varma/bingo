@@ -11,6 +11,10 @@ import {
   onAnswer,
   onIceCandidates,
   cleanupSignaling,
+  isPermissionDenied,
+  armSeatDisconnect,
+  cancelSeatDisconnect,
+  releaseSeat,
 } from '../lib/webrtc';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected' | 'failed';
@@ -139,6 +143,8 @@ export const useBingoGame = ({
     if (!gameId) return;
 
     let cancelled = false;
+    let seatClaimed = false;
+    let channelOpened = false;
     let unsubOffer: (() => void) | undefined;
     let unsubAnswer: (() => void) | undefined;
     let unsubCandidates: (() => void) | undefined;
@@ -152,7 +158,11 @@ export const useBingoGame = ({
 
       peer.onicecandidate = (event) => {
         if (event.candidate) {
-          sendIceCandidate(gameId, myRole, event.candidate.toJSON());
+          sendIceCandidate(gameId, myRole, event.candidate.toJSON()).catch((err) => {
+            if (!isPermissionDenied(err)) {
+              console.error('Failed to send ICE candidate:', err);
+            }
+          });
         }
       };
 
@@ -166,6 +176,13 @@ export const useBingoGame = ({
       const setupChannel = (channel: RTCDataChannel) => {
         channelRef.current = channel;
         channel.onopen = () => {
+          if (cancelled) return;
+          channelOpened = true;
+          cancelSeatDisconnect(gameId, myRole).catch((err) => {
+            if (!isPermissionDenied(err)) {
+              console.error('Failed to cancel seat disconnect:', err);
+            }
+          });
           if (!helloSent.current) {
             helloSent.current = true;
             channel.send(JSON.stringify({ type: 'hello', name: playerName }));
@@ -175,7 +192,11 @@ export const useBingoGame = ({
           // channel is open. Deleting it isn't required for correctness,
           // just housekeeping on the Firebase project.
           cleanupTimer = setTimeout(() => {
-            cleanupSignaling(gameId).catch(() => {});
+            cleanupSignaling(gameId).catch((err) => {
+              if (!isPermissionDenied(err)) {
+                console.error('Failed to clean up signaling:', err);
+              }
+            });
           }, 3000);
         };
         channel.onmessage = (event) => handlePeerMessage(event.data);
@@ -223,12 +244,45 @@ export const useBingoGame = ({
     };
 
     // Seat first: database rules only accept signaling writes from the seated uid.
+    const releaseClaimedSeat = () => {
+      cancelSeatDisconnect(gameId, myRole).catch((err) => {
+        if (!isPermissionDenied(err)) {
+          console.error('Failed to cancel seat disconnect:', err);
+        }
+      });
+      releaseSeat(gameId, myRole).catch((err) => {
+        if (!isPermissionDenied(err)) {
+          console.error('Failed to release seat:', err);
+        }
+      });
+    };
+
     claimSeat(gameId, myRole)
-      .then(() => {
-        if (!cancelled) connect();
+      .then(async () => {
+        seatClaimed = true;
+        if (cancelled) {
+          releaseClaimedSeat();
+          return;
+        }
+        await armSeatDisconnect(gameId, myRole).catch((err: unknown) => {
+          if (!isPermissionDenied(err)) {
+            console.error('Failed to arm seat disconnect:', err);
+          }
+        });
+        if (cancelled) {
+          releaseClaimedSeat();
+          return;
+        }
+        connect();
       })
-      .catch(() => {
-        if (!cancelled) setError('Could not join this game. It may already have two players.');
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(
+            isPermissionDenied(err)
+              ? 'Could not join this game. It may already have two players.'
+              : 'Could not join this game. Please check your connection and try again.',
+          );
+        }
       });
 
     return () => {
@@ -238,6 +292,9 @@ export const useBingoGame = ({
       unsubCandidates?.();
       if (cleanupTimer) clearTimeout(cleanupTimer);
       pc?.close();
+      if (seatClaimed && !channelOpened) {
+        releaseClaimedSeat();
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameId, isHost, myRole, playerName]);
